@@ -21,8 +21,14 @@ concurrency:
 
 jobs:
   build:
-    # Intel runner: the arm64 pools are often out of capacity. ci/cargo-arm64 cross-builds.
-    runs-on: macos-15-intel
+    # GitHub's Mac runner pools often run out of capacity. Ask for all three;
+    # the first to start publishes and the rest skip. ci/cargo-arm64 makes the
+    # Intel runner cross-build for Apple silicon.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
@@ -105,6 +111,9 @@ jobs:
         run: |
           upstream_sha=$(git -C src rev-parse HEAD)
           patch_sha=$(shasum -a 256 fork/patches/wide-gaps.patch | cut -d' ' -f1)
+          if gh release view "wide-$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "another runner published wide-$TAG first"; exit 0
+          fi
           gh release create "wide-$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Spaceman $TAG (wide gaps)" \
             --notes "Upstream $TAG ($upstream_sha) with patches/wide-gaps.patch (sha256 $patch_sha). Screen-edge gaps go up to 1024 pt. Unsigned: the Mac signs it before installing." \
