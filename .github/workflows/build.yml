@@ -21,13 +21,16 @@ concurrency:
 
 jobs:
   build:
-    # GitHub's Mac runner pools often run out of capacity. Ask for all three;
-    # the first to start publishes and the rest skip. ci/cargo-arm64 makes the
-    # Intel runner cross-build for Apple silicon.
+    # GitHub's Mac runner pools often run out of capacity. Ask for both; the
+    # first to start publishes and the other skips. ci/cargo-arm64 makes the
+    # Intel runner cross-build for Apple silicon. (macos-15 arm64 is left out:
+    # actool crashes compiling the .icon there.) The result job below fails the
+    # run only if no runner published.
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, macos-15-intel]
+        runner: [macos-26, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -94,7 +97,8 @@ jobs:
           SPACEMAN_RELEASE_UNSIGNED: "1"
         run: |
           export CARGO="$GITHUB_WORKSPACE/fork/ci/cargo-arm64" CARGO_TARGET_DIR="$PWD/target"
-          bundle=$(scripts/build-app.sh | tail -n 1)
+          scripts/build-app.sh > "$RUNNER_TEMP/build-app.out"
+          bundle=$(tail -n 1 "$RUNNER_TEMP/build-app.out")
           lipo -archs "$bundle/Contents/MacOS/spaceman-agent" | grep -qx arm64
           mkdir -p "$RUNNER_TEMP/out/Spaceman-wide/scripts"
           /usr/bin/ditto "$bundle" "$RUNNER_TEMP/out/Spaceman-wide/Spaceman.app"
@@ -118,3 +122,16 @@ jobs:
             --title "Spaceman $TAG (wide gaps)" \
             --notes "Upstream $TAG ($upstream_sha) with patches/wide-gaps.patch (sha256 $patch_sha). Screen-edge gaps go up to 1024 pt. Unsigned: the Mac signs it before installing." \
             "$RUNNER_TEMP/out/Spaceman-wide.zip" "$RUNNER_TEMP/out/Spaceman-wide.zip.sha256"
+
+  result:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check that a release exists for the newest upstream tag
+        run: |
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag=$(git ls-remote --tags --refs https://github.com/anomalyco/spaceman.git 'v*' | sed 's#.*refs/tags/##' | sort -V | tail -1)
+          gh release view "wide-$tag" -R "$GITHUB_REPOSITORY" >/dev/null || { echo "::error::no runner published wide-$tag"; exit 1; }
