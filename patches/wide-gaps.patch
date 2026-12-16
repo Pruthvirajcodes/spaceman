@@ -1,4 +1,4 @@
-From 27d0112c8c8b719e3c8e398c0c2ba8dd4fce0c64 Mon Sep 17 00:00:00 2001
+From ff100420404bf1b5fd60357a0dddfee580a083fb Mon Sep 17 00:00:00 2001
 From: Pruthvirajcodes <pruthvirajmayuri@gmail.com>
 Date: Wed, 16 Dec 2026 20:56:12 +0530
 Subject: [PATCH] Allow screen-edge gaps up to 1024 pt
@@ -9,9 +9,9 @@ Subject: [PATCH] Allow screen-edge gaps up to 1024 pt
  docs/configuration.md     |  6 +++---
  src/cli/help.rs           | 10 +++++-----
  src/cli/tests/config.rs   |  4 ++--
- src/config/tests.rs       | 16 ++++++++--------
+ src/config/tests.rs       | 20 ++++++++++----------
  src/spacing.rs            |  2 +-
- 7 files changed, 21 insertions(+), 21 deletions(-)
+ 7 files changed, 23 insertions(+), 23 deletions(-)
 
 diff --git a/agent/src/panes/layout.rs b/agent/src/panes/layout.rs
 index 6607e4e..4c62a7a 100644
@@ -100,10 +100,10 @@ index 67fb667..d645364 100644
          (
              "wide",
 diff --git a/src/config/tests.rs b/src/config/tests.rs
-index e500410..55bfe4f 100644
+index e500410..45c1172 100644
 --- a/src/config/tests.rs
 +++ b/src/config/tests.rs
-@@ -739,8 +739,8 @@ fn spacing_rejects_out_of_range_and_unknown_keys_with_clear_messages() {
+@@ -739,12 +739,12 @@ fn spacing_rejects_out_of_range_and_unknown_keys_with_clear_messages() {
              "settings.gaps.inner must be between 0 and 48 px, got 49",
          ),
          (
@@ -114,8 +114,17 @@ index e500410..55bfe4f 100644
          ),
          (
              "[settings.gaps]\nright = -4",
-@@ -802,16 +802,16 @@ fn outer_takes_the_same_range_as_an_edge() {
-             "settings.gaps.outer must be between 0 and 128 px, got -1",
+-            "settings.gaps.right must be between 0 and 128 px, got -4",
++            "settings.gaps.right must be between 0 and 1024 px, got -4",
+         ),
+         (
+             "[settings]\nsingle_window_max_width = 100",
+@@ -799,19 +799,19 @@ fn outer_takes_the_same_range_as_an_edge() {
+     for (gaps, message) in [
+         (
+             "outer = -1",
+-            "settings.gaps.outer must be between 0 and 128 px, got -1",
++            "settings.gaps.outer must be between 0 and 1024 px, got -1",
          ),
          (
 -            "outer = 129",
