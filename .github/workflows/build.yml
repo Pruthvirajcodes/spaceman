@@ -21,7 +21,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Intel runner: the arm64 pools are often out of capacity. ci/cargo-arm64 cross-builds.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
@@ -72,7 +73,13 @@ jobs:
       - name: Test config limits
         if: steps.pick.outputs.skip != 'true'
         working-directory: src
-        run: cargo test --locked config
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo test --locked config
+          printf 'version = 1\n[settings.gaps]\nleft = 512\n' > "$RUNNER_TEMP/ok.toml"
+          printf 'version = 1\n[settings.gaps]\nleft = 1025\n' > "$RUNNER_TEMP/bad.toml"
+          cargo run --locked --bin spaceman -- config-check "$RUNNER_TEMP/ok.toml"
+          if cargo run --locked --bin spaceman -- config-check "$RUNNER_TEMP/bad.toml"; then echo "::error::1025 was accepted"; exit 1; fi
 
       - name: Build Spaceman.app
         if: steps.pick.outputs.skip != 'true'
@@ -80,12 +87,9 @@ jobs:
         env:
           SPACEMAN_RELEASE_UNSIGNED: "1"
         run: |
+          export CARGO="$GITHUB_WORKSPACE/fork/ci/cargo-arm64" CARGO_TARGET_DIR="$PWD/target"
           bundle=$(scripts/build-app.sh | tail -n 1)
-          cli="$bundle/Contents/MacOS/spaceman"
-          printf 'version = 1\n[settings.gaps]\nleft = 512\n' > "$RUNNER_TEMP/ok.toml"
-          printf 'version = 1\n[settings.gaps]\nleft = 1025\n' > "$RUNNER_TEMP/bad.toml"
-          "$cli" config-check "$RUNNER_TEMP/ok.toml"
-          if "$cli" config-check "$RUNNER_TEMP/bad.toml"; then echo "::error::1025 was accepted"; exit 1; fi
+          lipo -archs "$bundle/Contents/MacOS/spaceman-agent" | grep -qx arm64
           mkdir -p "$RUNNER_TEMP/out/Spaceman-wide/scripts"
           /usr/bin/ditto "$bundle" "$RUNNER_TEMP/out/Spaceman-wide/Spaceman.app"
           cp scripts/install-app.sh "$RUNNER_TEMP/out/Spaceman-wide/scripts/"

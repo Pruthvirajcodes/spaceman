@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stand-in for cargo on an Intel runner: build-app.sh runs
+# "cargo build --release ..." and copies from target/release. Build for Apple
+# silicon instead and put the two app binaries where the script expects them.
+set -eu
+[ "${1:-}" = build ] || exec cargo "$@"
+cargo "$@" --target aarch64-apple-darwin
+out="$CARGO_TARGET_DIR/aarch64-apple-darwin/release"
+mkdir -p "$CARGO_TARGET_DIR/release"
+for bin in spaceman spaceman-agent; do
+  lipo -archs "$out/$bin" | grep -qx arm64
+  cp "$out/$bin" "$CARGO_TARGET_DIR/release/$bin"
+done
