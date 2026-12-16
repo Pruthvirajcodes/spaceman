@@ -1,0 +1,155 @@
+From 27d0112c8c8b719e3c8e398c0c2ba8dd4fce0c64 Mon Sep 17 00:00:00 2001
+From: Pruthvirajcodes <pruthvirajmayuri@gmail.com>
+Date: Wed, 16 Dec 2026 20:56:12 +0530
+Subject: [PATCH] Allow screen-edge gaps up to 1024 pt
+
+---
+ agent/src/panes/layout.rs |  2 +-
+ config.example.toml       |  2 +-
+ docs/configuration.md     |  6 +++---
+ src/cli/help.rs           | 10 +++++-----
+ src/cli/tests/config.rs   |  4 ++--
+ src/config/tests.rs       | 16 ++++++++--------
+ src/spacing.rs            |  2 +-
+ 7 files changed, 21 insertions(+), 21 deletions(-)
+
+diff --git a/agent/src/panes/layout.rs b/agent/src/panes/layout.rs
+index 6607e4e..4c62a7a 100644
+--- a/agent/src/panes/layout.rs
++++ b/agent/src/panes/layout.rs
+@@ -20,7 +20,7 @@ use crate::{
+ 
+ use slider::{Channel, slider};
+ 
+-/// The sliders' reach; `config.toml` takes more (48 between windows, 128 at an edge).
++/// The sliders' reach; `config.toml` takes more (48 between windows, 1024 at an edge).
+ const SLIDER_MAX: i32 = 32;
+ /// Single-window widths offered besides Off.
+ const WIDTHS: [i32; 3] = [1440, 1680, 1920];
+diff --git a/config.example.toml b/config.example.toml
+index f4c3d79..fe3f66f 100644
+--- a/config.example.toml
++++ b/config.example.toml
+@@ -55,7 +55,7 @@ single_window_max_height = 0
+ # workspace_order = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]
+ 
+ # Optional spacing in points, all 0 by default: inner (0-48) between tiled windows, and
+-# outer (0-128) as padding at every screen edge. top, bottom, left and right (0-128) each
++# outer (0-1024) as padding at every screen edge. top, bottom, left and right (0-1024) each
+ # override outer for their edge, a 0 included, so leave out the edges that should follow it.
+ [settings.gaps]
+ inner = 0
+diff --git a/docs/configuration.md b/docs/configuration.md
+index 5f70008..f605f03 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -59,8 +59,8 @@ workspace_order = []                  # default: []; workspaces listed first, in
+ 
+ [settings.gaps]                       # every key defaults to 0
+ inner = 0                             # points between tiled windows, 0 through 48
+-outer = 0                             # fallback screen-edge padding, 0 through 128
+-top = 0                               # per-edge override in place of outer, 0 through 128
++outer = 0                             # fallback screen-edge padding, 0 through 1024
++top = 0                               # per-edge override in place of outer, 0 through 1024
+ bottom = 0
+ left = 0
+ right = 0
+@@ -201,7 +201,7 @@ workspace and applies immediately to future windows without rearranging existing
+ ## Gaps, Screen Edges, and Single-Window Width
+ 
+ `[settings.gaps]` sets `inner` (`0`–`48` pt between neighboring tiles at every split depth) and
+-screen-edge padding (`0`–`128` pt, yielding before the tiled area shrinks below `320 × 240` pt).
++screen-edge padding (`0`–`1024` pt, yielding before the tiled area shrinks below `320 × 240` pt).
+ `outer` pads every edge without its own key; `top`, `bottom`, `left`, and `right` override `outer`
+ for their edge, including an explicit `0`:
+ 
+diff --git a/src/cli/help.rs b/src/cli/help.rs
+index b0bd0bb..64dd30b 100644
+--- a/src/cli/help.rs
++++ b/src/cli/help.rs
+@@ -176,11 +176,11 @@ pub(crate) fn config_help(executable: &str) -> String {
+         "  per_display_workspaces    true | false  Separate workspaces 1-10 on each display (default: false)",
+         "  float_new_windows         true | false  Open unrecognized new windows floating (default: false)",
+         "  gaps.inner      0-48              Points between tiled windows (default: 0)",
+-        "  gaps.outer      0-128             Outer padding at every edge without its own (default: 0)",
+-        "  gaps.top        0-128             Outer padding at the screen's top edge (default:",
+-        "  gaps.bottom     0-128               gaps.outer; likewise gaps.bottom, gaps.left, gaps.right)",
+-        "  gaps.left       0-128",
+-        "  gaps.right      0-128",
++        "  gaps.outer      0-1024            Outer padding at every edge without its own (default: 0)",
++        "  gaps.top        0-1024            Outer padding at the screen's top edge (default:",
++        "  gaps.bottom     0-1024              gaps.outer; likewise gaps.bottom, gaps.left, gaps.right)",
++        "  gaps.left       0-1024",
++        "  gaps.right      0-1024",
+         "  single_window_max_width  0 | 320-16384  Center a lone window at this width (default: 0, off)",
+         "  single_window_max_height 0 | 320-16384  Center a lone window at this height (default: 0, off)",
+         "",
+diff --git a/src/cli/tests/config.rs b/src/cli/tests/config.rs
+index 67fb667..d645364 100644
+--- a/src/cli/tests/config.rs
++++ b/src/cli/tests/config.rs
+@@ -413,8 +413,8 @@ fn config_refuses_an_invalid_outer_and_leaves_the_file_alone() {
+     let before = temp.read();
+     for (value, message) in [
+         (
+-            "129",
+-            "settings.gaps.outer must be between 0 and 128 px, got 129",
++            "1025",
++            "settings.gaps.outer must be between 0 and 1024 px, got 1025",
+         ),
+         (
+             "wide",
+diff --git a/src/config/tests.rs b/src/config/tests.rs
+index e500410..55bfe4f 100644
+--- a/src/config/tests.rs
++++ b/src/config/tests.rs
+@@ -739,8 +739,8 @@ fn spacing_rejects_out_of_range_and_unknown_keys_with_clear_messages() {
+             "settings.gaps.inner must be between 0 and 48 px, got 49",
+         ),
+         (
+-            "[settings.gaps]\ntop = 129",
+-            "settings.gaps.top must be between 0 and 128 px, got 129",
++            "[settings.gaps]\ntop = 1025",
++            "settings.gaps.top must be between 0 and 1024 px, got 1025",
+         ),
+         (
+             "[settings.gaps]\nright = -4",
+@@ -802,16 +802,16 @@ fn outer_takes_the_same_range_as_an_edge() {
+             "settings.gaps.outer must be between 0 and 128 px, got -1",
+         ),
+         (
+-            "outer = 129",
+-            "settings.gaps.outer must be between 0 and 128 px, got 129",
++            "outer = 1025",
++            "settings.gaps.outer must be between 0 and 1024 px, got 1025",
+         ),
+         (
+-            "outer = 129\ntop = 1\nbottom = 2\nleft = 3\nright = 4",
+-            "settings.gaps.outer must be between 0 and 128 px, got 129",
++            "outer = 1025\ntop = 1\nbottom = 2\nleft = 3\nright = 4",
++            "settings.gaps.outer must be between 0 and 1024 px, got 1025",
+         ),
+         (
+-            "outer = 8\ntop = 129",
+-            "settings.gaps.top must be between 0 and 128 px, got 129",
++            "outer = 8\ntop = 1025",
++            "settings.gaps.top must be between 0 and 1024 px, got 1025",
+         ),
+     ] {
+         let error = Config::parse(&format!("version = 1\n[settings.gaps]\n{gaps}\n"));
+diff --git a/src/spacing.rs b/src/spacing.rs
+index cc0d4e8..277b7fa 100644
+--- a/src/spacing.rs
++++ b/src/spacing.rs
+@@ -14,7 +14,7 @@ use crate::Rect;
+ /// Largest `gaps.inner`, in points.
+ pub const INNER_MAX: i32 = 48;
+ /// Largest outer padding on one screen edge, in points.
+-pub const EDGE_MAX: i32 = 128;
++pub const EDGE_MAX: i32 = 1024;
+ /// The padding of every screen edge `config.toml` leaves out. Only the file has it: [`Spacing`]
+ /// holds the four edges it resolves to.
+ pub const OUTER: &str = "gaps.outer";
+-- 
+2.54.0 (Apple Git-157)
+

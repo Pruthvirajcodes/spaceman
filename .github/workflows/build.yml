@@ -1,0 +1,100 @@
+name: Build wide Spaceman
+
+# Rebuilds every new upstream Spaceman tag with patches/wide-gaps.patch applied
+# and publishes it as release wide-<tag>. The Mac signs and installs it.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Upstream tag to build (default newest v*)
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wide-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: https://github.com/anomalyco/spaceman.git
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+
+      - name: Pick upstream tag
+        id: pick
+        run: |
+          tag="${{ inputs.tag }}"
+          if [ -z "$tag" ]; then
+            tag=$(git ls-remote --tags --refs "$UPSTREAM" 'v*' | sed 's#.*refs/tags/##' | sort -V | tail -1)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "wide-$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "wide-$tag already exists"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out upstream and apply the patch
+        if: steps.pick.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.pick.outputs.tag }}
+        run: |
+          git clone --quiet --depth 1 --branch "$TAG" "$UPSTREAM" src
+          cd src
+          git apply --3way ../fork/patches/wide-gaps.patch
+          grep -q 'pub const EDGE_MAX: i32 = 1024;' src/spacing.rs
+          # A source build must never offer upstream's updates, which would undo the patch.
+          grep -q '^  export SPACEMAN_RELEASE_BUILD=1$' scripts/build-app.sh
+          sed -i '' 's/^  export SPACEMAN_RELEASE_BUILD=1$/  : # fork build: no updater stamp/' scripts/build-app.sh
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.pick.outputs.skip != 'true'
+        with:
+          workspaces: src
+
+      - name: Test config limits
+        if: steps.pick.outputs.skip != 'true'
+        working-directory: src
+        run: cargo test --locked config
+
+      - name: Build Spaceman.app
+        if: steps.pick.outputs.skip != 'true'
+        working-directory: src
+        env:
+          SPACEMAN_RELEASE_UNSIGNED: "1"
+        run: |
+          bundle=$(scripts/build-app.sh | tail -n 1)
+          cli="$bundle/Contents/MacOS/spaceman"
+          printf 'version = 1\n[settings.gaps]\nleft = 512\n' > "$RUNNER_TEMP/ok.toml"
+          printf 'version = 1\n[settings.gaps]\nleft = 1025\n' > "$RUNNER_TEMP/bad.toml"
+          "$cli" config-check "$RUNNER_TEMP/ok.toml"
+          if "$cli" config-check "$RUNNER_TEMP/bad.toml"; then echo "::error::1025 was accepted"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/out/Spaceman-wide/scripts"
+          /usr/bin/ditto "$bundle" "$RUNNER_TEMP/out/Spaceman-wide/Spaceman.app"
+          cp scripts/install-app.sh "$RUNNER_TEMP/out/Spaceman-wide/scripts/"
+          cp LICENSE "$RUNNER_TEMP/out/Spaceman-wide/"
+          cd "$RUNNER_TEMP/out"
+          /usr/bin/ditto -c -k --keepParent Spaceman-wide Spaceman-wide.zip
+          shasum -a 256 Spaceman-wide.zip > Spaceman-wide.zip.sha256
+
+      - name: Publish release
+        if: steps.pick.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.pick.outputs.tag }}
+        run: |
+          upstream_sha=$(git -C src rev-parse HEAD)
+          patch_sha=$(shasum -a 256 fork/patches/wide-gaps.patch | cut -d' ' -f1)
+          gh release create "wide-$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Spaceman $TAG (wide gaps)" \
+            --notes "Upstream $TAG ($upstream_sha) with patches/wide-gaps.patch (sha256 $patch_sha). Screen-edge gaps go up to 1024 pt. Unsigned: the Mac signs it before installing." \
+            "$RUNNER_TEMP/out/Spaceman-wide.zip" "$RUNNER_TEMP/out/Spaceman-wide.zip.sha256"
